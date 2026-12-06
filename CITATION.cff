@@ -14,10 +14,11 @@ authors:
     given-names: Abitha
     alias: Aadhirai
     affiliation: LyricalDelights.com
-  - family-names: Ganesan
+  - family-names: G
     given-names: Keerthiga
     affiliation: LyricalDelights.com
 repository-code: "https://github.com/sucheendrakumar-png/ld690"
 url: "https://www.lyricaldelights.com/song-map/"
 license: CC-BY-NC-SA-4.0
+version: "1.0"
 date-released: 2026-11-26
