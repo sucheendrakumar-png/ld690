@@ -5,7 +5,8 @@ Get it once (not redistributed here, no licence stated):
 Re-runs, with the exact definitions used on LD-690 (scripts/songmap/trends.py and
 lyricist_style.py):
   (1) share of songs using the second-person pronoun நீ, by era, with Wilson 95% CIs;
-  (2) mean Tamil word length (code points), by era, bootstrap 95% CIs over songs;
+  (2) mean Tamil word length, by era, bootstrap 95% CIs over songs, in Unicode code points
+      and in grapheme clusters (Tamil letters: a consonant with its vowel sign or pulli is one);
   (3) both within single poets' careers (first vs second half of their dated songs);
   (4) the same 7-way char 1-3-gram LinearSVC lyricist identification, 10-fold CV, on
       LD-690 and TLC with the six film lyricists both corpora share (Bharathi is not in TLC),
@@ -13,6 +14,7 @@ lyricist_style.py):
 Writes paper/analysis/out/robustness.json."""
 import csv, json, os, re, sys, collections
 import numpy as np
+import regex
 from sklearn.feature_extraction.text import TfidfVectorizer
 from sklearn.svm import LinearSVC
 from sklearn.pipeline import make_pipeline
@@ -65,9 +67,11 @@ def wilson(k, n, z=1.96):
 R = np.random.default_rng(7)
 def nee(ss):
     k = sum(any(is_you(x) for x in s['w']) for s in ss); return {'v': round(100 * k / len(ss), 1), 'n': len(ss), 'ci': wilson(k, len(ss))}
-def wlen(ss):
-    L = [np.array([len(w) for w in s['w']]) for s in ss]
-    bs = [np.concatenate([L[i] for i in R.integers(0, len(L), len(L))]).mean() for _ in range(1000)]
+def glen(w): return len(regex.findall(r'\X', w))   # extended grapheme clusters
+RG = np.random.default_rng(11)   # separate stream, so the code-point results are unchanged
+def wlen(ss, unit=len):
+    L = [np.array([unit(w) for w in s['w']]) for s in ss]; r = R if unit is len else RG
+    bs = [np.concatenate([L[i] for i in r.integers(0, len(L), len(L))]).mean() for _ in range(1000)]
     return {'v': round(float(np.concatenate(L).mean()), 2), 'n': len(ss), 'ci': [round(float(np.percentile(bs, 2.5)), 2), round(float(np.percentile(bs, 97.5)), 2)]}
 def eras(ss, f): return [f([s for s in ss if a <= s['y'] <= b]) for a, b in ERAS]
 def career(ss, poet, f):
@@ -76,9 +80,11 @@ def career(ss, poet, f):
 out = {'tlc_songs': len(TLC), 'tlc_dated_film': len(film(TLC)), 'overlap_tlc': len(over_t), 'overlap_ld': len(over_l), 'trends': {}}
 POETS = ['Kannadasan', 'Vaali', 'Vairamuthu', 'Na. Muthukumar']
 for name, ss in [('LD', film(LD)), ('TLC', film(TLC)), ('TLC_minus_overlap', film(TLCx))]:
-    out['trends'][name] = {'nee': eras(ss, nee), 'len': eras(ss, wlen),
+    wlen_g = lambda g: wlen(g, glen)
+    out['trends'][name] = {'nee': eras(ss, nee), 'len': eras(ss, wlen), 'len_graphemes': eras(ss, wlen_g),
                            'careers_nee': [career(ss, p, nee) for p in POETS if sum(s['lyr'] == p for s in ss) >= 20],
-                           'careers_len': [career(ss, p, wlen) for p in POETS if sum(s['lyr'] == p for s in ss) >= 20]}
+                           'careers_len': [career(ss, p, wlen) for p in POETS if sum(s['lyr'] == p for s in ss) >= 20],
+                           'careers_len_graphemes': [career(ss, p, wlen_g) for p in POETS if sum(s['lyr'] == p for s in ss) >= 20]}
     dec = collections.defaultdict(list)
     for s in ss: dec[s['y'] // 10 * 10].append(s)
     out['trends'][name]['decades'] = {d: {'n': len(g), 'nee': nee(g)['v'], 'len': wlen(g)['v']} for d, g in sorted(dec.items()) if len(g) >= 15}
